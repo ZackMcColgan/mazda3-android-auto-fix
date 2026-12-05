@@ -32,7 +32,10 @@ See [docs/symptoms.md](docs/symptoms.md). In short: Android Auto crashes while n
 
 - `docs/car-state.md` — confirmed state of the car and the tweak preservation list
 - `docs/symptoms.md` — the bug list with working notes
-- `docs/brief-001-aa-update-package.md` — the current build brief
+- `docs/architecture-001.md` — the architecture of record (verified inventory, fix design, build plan)
+- `docs/binary-eval-001.md` — why the verified gartnera 1.13 stays the baseline and Radarwild 1.14b is parked
+- `docs/brief-002-aa-fix-package.md` — the current build brief (Phase 1 wrapper/config package, Phase 2 source-built "2.0")
+- `docs/brief-001-aa-update-package.md` — superseded by Brief 002
 - `package/` — the USB install package (built per the brief)
 
 ## Upstream
