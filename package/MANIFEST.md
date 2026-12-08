@@ -54,8 +54,8 @@ Shipped in `package/config/androidauto/data_persist/dev/bin/headunit.json` and `
 | Setting | Value | Symptom / Architectural Justification |
 |---|---|---|
 | `"carGPS"` | `false` | **Symptom 1 (Crash during navigation / black screen):** Disables `gps_thread_func()` (`mazda/main.cpp:99`) from polling `mzd_gps2_get()` over `/tmp/dbus_service_socket` (`com.jci.lds.data`) on every tick during active navigation, eliminating D-Bus contention with Mazda's native nav/LDS path and letting the Galaxy S24 Ultra provide phone GPS. |
-| `"wifiTransport"` | `false` | **Symptom 2 (Cannot re-enter AA after crash):** Enforces USB-only transport, eliminating `check-usb.sh` polling, `usb-allow.list` dependencies, and WiFi/USB mode-flapping races. |
-| `"launchOnDevice"` | `true` | Standard auto-launch when the USB phone attaches. |
+| `"wifiTransport"` | `false` | **Symptom 2 (Cannot re-enter AA after crash):** Enforces USB transport on the headunit, eliminating `check-usb.sh` polling, `usb-allow.list` dependencies, and WiFi/USB mode-flapping races. The owner's AAWireless (original) dongle bridges the phone wirelessly and presents as a USB device to the CMU, so `wifiTransport: false` remains correct. |
+| `"launchOnDevice"` | `true` | Standard auto-launch when the USB device (the AAWireless dongle) attaches. |
 | `"reverseGPS"` | `false` | Not needed when `carGPS` is disabled; leaves compass polarity unmodified. |
 | `"phoneIpAddress"` | `"192.168.43.1"` | Unused while `wifiTransport` is `false`; kept for schema compatibility with `common/config.cpp`. |
 | `DEBUG` (in `headunit-wrapper`) | `1` (test phase) | Captures `/tmp/mnt/data/headunit.log` (rotated at 5 MB cap) to gather concrete D-Bus/OOM evidence (Symptom 1), `Bluetooth MAC:` / `PhoneStatus` / `AudioFocus` events (Symptom 3), and `AudioFocusRequest` timing (Symptom 4). Can be switched to `0` after driveway tests pass. |
