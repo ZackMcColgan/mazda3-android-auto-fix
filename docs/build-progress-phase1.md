@@ -17,7 +17,7 @@ Tracking execution of Brief 002 Phase 1 = Architecture 001 Section C, Steps 0–
 | Step | Name | Status | Commits | Validation |
 |---|---|---|---|---|
 | Step 0 | `docs/inventory-001.md` | DONE | `f8cafa0` | Independently verified all 15 upstream blob SHA256s against `Trevelopment/MZD-AIO@409c724ed860497b2a34f9367cb4a019287846ea`; matches Architecture 001 §A. |
-| Step 1 | `package/MANIFEST.md`, `scripts/stage-usb.sh`, `.gitignore` | PENDING | — | — |
+| Step 1 | `package/MANIFEST.md`, `scripts/stage-usb.sh`, `.gitignore` | DONE | `ae07921`, `7484263`, `146e531`, `72a8a5b` | `sh -n` and `sh --posix -n` pass on `scripts/stage-usb.sh`; `--help` verified; LF verified; `.gitignore` ignores `dist/` and third-party binaries; `.gitattributes` locks LF. |
 | Step 2 | `package/` source files | PENDING | — | — |
 | Step 3 | `package-uninstall/` | PENDING | — | — |
 | Step 4 | `package-swapfile/` | PENDING | — | — |
