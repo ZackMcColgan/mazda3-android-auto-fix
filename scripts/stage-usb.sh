@@ -86,113 +86,113 @@ while [ $# -gt 0 ]; do
 done
 
 compute_sha256() {
-  _file="$1"
+  _cs_file="$1"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$_file" | awk '{print tolower($1)}'
+    sha256sum "$_cs_file" | awk '{print tolower($1)}'
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$_file" | awk '{print tolower($1)}'
+    shasum -a 256 "$_cs_file" | awk '{print tolower($1)}'
   elif command -v openssl >/dev/null 2>&1; then
-    openssl dgst -sha256 "$_file" | awk '{print tolower($NF)}'
+    openssl dgst -sha256 "$_cs_file" | awk '{print tolower($NF)}'
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$_file"
+    python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$_cs_file"
   elif command -v python >/dev/null 2>&1; then
-    python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$_file"
+    python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$_cs_file"
   else
     die "No SHA256 tool available (need sha256sum, shasum, openssl, or python)"
   fi
 }
 
 download_url() {
-  _url="$1"
-  _dest="$2"
+  _dl_url="$1"
+  _dl_dest="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 --connect-timeout 15 -o "$_dest" "$_url"
+    curl -fsSL --retry 2 --connect-timeout 15 -o "$_dl_dest" "$_dl_url"
   elif command -v wget >/dev/null 2>&1; then
-    wget -q -T 15 -t 2 -O "$_dest" "$_url"
+    wget -q -T 15 -t 2 -O "$_dl_dest" "$_dl_url"
   else
     die "No download tool available (need curl or wget, or pass --mzd-aio-dir)"
   fi
 }
 
 verify_sha256() {
-  _file="$1"
-  _expected="$2"
-  _label="$3"
-  [ -f "$_file" ] || die "Missing file for hash verification: $_label ($_file)"
-  _actual=$(compute_sha256 "$_file")
-  if [ "$_actual" != "$_expected" ]; then
-    rm -f "$_file"
-    die "SHA256 MISMATCH for ${_label}! Expected ${_expected}, got ${_actual}. Aborting."
+  _v_file="$1"
+  _v_expected="$2"
+  _v_label="$3"
+  [ -f "$_v_file" ] || die "Missing file for hash verification: $_v_label ($_v_file)"
+  _v_actual=$(compute_sha256 "$_v_file")
+  if [ "$_v_actual" != "$_v_expected" ]; then
+    rm -f "$_v_file"
+    die "SHA256 MISMATCH for ${_v_label}! Expected ${_v_expected}, got ${_v_actual}. Aborting."
   fi
-  info "OK  ${_actual}  ${_label}"
+  info "OK  ${_v_actual}  ${_v_label}"
 }
 
 CACHE_DIR="${OUT_DIR}/.cache"
 
-# Fetch a pinned file into CACHE_DIR, verify SHA256, then install to _dest.
+# Fetch a pinned file into CACHE_DIR, verify SHA256, then install to _sp_dest.
 stage_pinned_file() {
-  _url="$1"
-  _local_rel="$2"
-  _expected_sha="$3"
-  _dest="$4"
-  _mode="$5"
+  _sp_url="$1"
+  _sp_local_rel="$2"
+  _sp_expected_sha="$3"
+  _sp_dest="$4"
+  _sp_mode="$5"
 
   mkdir -p "${CACHE_DIR}"
-  mkdir -p "$(dirname -- "$_dest")"
-  _cache_file="${CACHE_DIR}/${_expected_sha}"
-  _tmp_file="${CACHE_DIR}/${_expected_sha}.tmp.$$"
+  mkdir -p "$(dirname -- "$_sp_dest")"
+  _sp_cache_file="${CACHE_DIR}/${_sp_expected_sha}"
+  _sp_tmp_file="${CACHE_DIR}/${_sp_expected_sha}.tmp.$$"
 
-  if [ -f "$_cache_file" ]; then
-    _cached_sha=$(compute_sha256 "$_cache_file")
-    if [ "$_cached_sha" != "$_expected_sha" ]; then
-      rm -f "$_cache_file"
+  if [ -f "$_sp_cache_file" ]; then
+    _sp_cached_sha=$(compute_sha256 "$_sp_cache_file")
+    if [ "$_sp_cached_sha" != "$_sp_expected_sha" ]; then
+      rm -f "$_sp_cache_file"
     fi
   fi
 
-  if [ ! -f "$_cache_file" ]; then
-    rm -f "$_tmp_file"
-    if [ -n "$MZD_AIO_DIR" ] && [ -n "$_local_rel" ] && [ -f "${MZD_AIO_DIR}/${_local_rel}" ]; then
-      info "Copying local ${MZD_AIO_DIR}/${_local_rel}"
-      cp "${MZD_AIO_DIR}/${_local_rel}" "$_tmp_file"
+  if [ ! -f "$_sp_cache_file" ]; then
+    rm -f "$_sp_tmp_file"
+    if [ -n "$MZD_AIO_DIR" ] && [ -n "$_sp_local_rel" ] && [ -f "${MZD_AIO_DIR}/${_sp_local_rel}" ]; then
+      info "Copying local ${MZD_AIO_DIR}/${_sp_local_rel}"
+      cp "${MZD_AIO_DIR}/${_sp_local_rel}" "$_sp_tmp_file"
     else
-      info "Downloading ${_url}"
-      download_url "$_url" "$_tmp_file" || {
-        rm -f "$_tmp_file"
-        die "Download failed: ${_url}"
+      info "Downloading ${_sp_url}"
+      download_url "$_sp_url" "$_sp_tmp_file" || {
+        rm -f "$_sp_tmp_file"
+        die "Download failed: ${_sp_url}"
       }
     fi
-    verify_sha256 "$_tmp_file" "$_expected_sha" "$_dest"
-    mv "$_tmp_file" "$_cache_file"
+    verify_sha256 "$_sp_tmp_file" "$_sp_expected_sha" "$_sp_dest"
+    mv "$_sp_tmp_file" "$_sp_cache_file"
   else
-    verify_sha256 "$_cache_file" "$_expected_sha" "$_dest (cached)"
+    verify_sha256 "$_sp_cache_file" "$_sp_expected_sha" "$_sp_dest (cached)"
   fi
 
-  cp "$_cache_file" "$_dest"
-  chmod "$_mode" "$_dest"
+  cp "$_sp_cache_file" "$_sp_dest"
+  chmod "$_sp_mode" "$_sp_dest"
 }
 
 stage_id7_triggers() {
-  _root="$1"
+  _tr_root="$1"
   stage_pinned_file \
     "${MZD_AIO_RAW_BASE}/app/files/tweaks/root/cmu_dataretrieval.up" \
     "app/files/tweaks/root/cmu_dataretrieval.up" \
     "${SHA_CMU_DATARETRIEVAL}" \
-    "${_root}/cmu_dataretrieval.up" \
+    "${_tr_root}/cmu_dataretrieval.up" \
     0644
 
   stage_pinned_file \
     "${MZD_AIO_RAW_BASE}/app/files/tweaks/root/jci-autoupdate" \
     "app/files/tweaks/root/jci-autoupdate" \
     "${SHA_JCI_AUTOUPDATE}" \
-    "${_root}/jci-autoupdate" \
+    "${_tr_root}/jci-autoupdate" \
     0644
 }
 
 check_no_crlf() {
-  _file="$1"
-  [ -f "$_file" ] || return 0
-  if LC_ALL=C grep -q "$(printf '\r')" "$_file"; then
-    die "CRLF line endings detected in staged file: ${_file}"
+  _cr_file="$1"
+  [ -f "$_cr_file" ] || return 0
+  if LC_ALL=C grep -q "$(printf '\r')" "$_cr_file"; then
+    die "CRLF line endings detected in staged file: ${_cr_file}"
   fi
 }
 
@@ -299,22 +299,22 @@ stage_uninstall() {
 }
 
 stage_swapfile() {
-  _src="${REPO_ROOT}/package-swapfile"
-  [ -f "${_src}/install/tweaks.sh" ] || die "Missing ${_src}/install/tweaks.sh (complete Step 4 first)"
-  [ -f "${_src}/uninstall/tweaks.sh" ] || die "Missing ${_src}/uninstall/tweaks.sh (complete Step 4 first)"
+  _sw_src="${REPO_ROOT}/package-swapfile"
+  [ -f "${_sw_src}/install/tweaks.sh" ] || die "Missing ${_sw_src}/install/tweaks.sh (complete Step 4 first)"
+  [ -f "${_sw_src}/uninstall/tweaks.sh" ] || die "Missing ${_sw_src}/uninstall/tweaks.sh (complete Step 4 first)"
 
-  for _mode in install uninstall; do
-    _dst="${OUT_DIR}/package-swapfile-${_mode}"
-    info "Staging optional swapfile (${_mode}) package -> ${_dst}"
-    rm -rf "$_dst"
-    mkdir -p "$_dst"
-    cp "${_src}/${_mode}/dataRetrieval_config.txt" "${_dst}/dataRetrieval_config.txt"
-    cp "${_src}/${_mode}/tweaks.sh" "${_dst}/tweaks.sh"
-    chmod 0755 "${_dst}/tweaks.sh"
-    check_no_crlf "${_dst}/dataRetrieval_config.txt"
-    check_no_crlf "${_dst}/tweaks.sh"
-    stage_id7_triggers "${_dst}"
-    info "Swapfile (${_mode}) package staged cleanly at ${_dst}"
+  for _sw_mode in install uninstall; do
+    _sw_dst="${OUT_DIR}/package-swapfile-${_sw_mode}"
+    info "Staging optional swapfile (${_sw_mode}) package -> ${_sw_dst}"
+    rm -rf "$_sw_dst"
+    mkdir -p "$_sw_dst"
+    cp "${_sw_src}/${_sw_mode}/dataRetrieval_config.txt" "${_sw_dst}/dataRetrieval_config.txt"
+    cp "${_sw_src}/${_sw_mode}/tweaks.sh" "${_sw_dst}/tweaks.sh"
+    chmod 0755 "${_sw_dst}/tweaks.sh"
+    check_no_crlf "${_sw_dst}/dataRetrieval_config.txt"
+    check_no_crlf "${_sw_dst}/tweaks.sh"
+    stage_id7_triggers "${_sw_dst}"
+    info "Swapfile (${_sw_mode}) package staged cleanly at ${_sw_dst}"
   done
 }
 
