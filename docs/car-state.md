@@ -8,6 +8,7 @@ Verified from the car's own screens (Settings > System > About, and the AIO Twea
 - Music database: 00.07.000
 - Access: ID7 recovery present (installed via a serial connection to the back of the head unit at first setup); tweaks have installed from USB ever since
 - Android Auto: gartnera/headunit port, installed via MZD-AIO; runs, with the symptoms in [symptoms.md](symptoms.md)
+- Android Auto connection: wireless, via an AAWireless dongle (original model) plugged into the car's USB port (owner report, Dec 7, 2026). The dongle presents itself to the CMU as a wired USB phone, so the headunit runs in USB mode (`wifiTransport: false`) — the wireless hop is phone-to-dongle only. The dongle is part of the failure chain for Symptoms 1–4: wireless dropouts can mimic crashes, dongle renegotiation is part of re-entry, and the wireless hop adds to track-skip latency.
 - AIO Tweaks app installed and functional
 
 ## Tweaks that must not be lost
