@@ -18,7 +18,7 @@ Tracking execution of Brief 002 Phase 1 = Architecture 001 Section C, Steps 0–
 |---|---|---|---|---|
 | Step 0 | `docs/inventory-001.md` | DONE | `f8cafa0` | Independently verified all 15 upstream blob SHA256s against `Trevelopment/MZD-AIO@409c724ed860497b2a34f9367cb4a019287846ea`; matches Architecture 001 §A. |
 | Step 1 | `package/MANIFEST.md`, `scripts/stage-usb.sh`, `.gitignore` | DONE | `ae07921`, `7484263`, `146e531`, `72a8a5b` | `sh -n` and `sh --posix -n` pass on `scripts/stage-usb.sh`; `--help` verified; LF verified; `.gitignore` ignores `dist/` and third-party binaries; `.gitattributes` locks LF. |
-| Step 2 | `package/` source files | PENDING | — | — |
+| Step 2 | `package/` source files | DONE | `4d73445`, `4e7df5e`, `a9ae8d6`, `58e05de` | `sh -n` and `sh --posix -n` pass on `headunit-wrapper` and `package/tweaks.sh`; `headunit.json` valid JSON; LF verified on all 4 files; `awk` `stage_wifi.sh` and `additionalApps.json` transforms unit-tested cleanly; `_androidauto` GUI assets pinned in `MANIFEST.md` and staged via `scripts/stage-usb.sh`. |
 | Step 3 | `package-uninstall/` | PENDING | — | — |
 | Step 4 | `package-swapfile/` | PENDING | — | — |
 | Step 5 | `docs/test-checklist.md` | PENDING | — | — |
