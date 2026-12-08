@@ -6,7 +6,7 @@
 > 3. The owner has given explicit go-ahead to install on the car.
 
 Target vehicle: 2017 Mazda3 Grand Touring (NA), CMU150, firmware `59.00.502 NA N`, ID7 recovery installed.
-Phone: Samsung Galaxy S24 Ultra (USB cable connection).
+Phone & connection: Samsung Galaxy S24 Ultra connecting wirelessly via an AAWireless (original) dongle plugged into the car's USB port. The wireless hop is phone-to-dongle only; the CMU still sees a wired USB device, so `wifiTransport: false` remains correct.
 
 ---
 
@@ -14,7 +14,7 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 
 - [ ] **Owner laptop pull (open item from Brief 002):** Copy `tweaks.sh` and `headunit` from the laptop AIO build folder that originally built the car's tweaks, and record SHA256 of the previously installed `headunit` binary.
 - [ ] **Owner config checks (Architecture 001 §F):**
-  - Confirm AA is used strictly over USB (`wifiTransport: false`): `[ ] Yes / [ ] No`
+  - Confirm CMU-side transport is USB-only (`wifiTransport: false` — the AAWireless (original) dongle bridges the phone wirelessly on the phone-to-dongle hop and presents as a wired USB device to the CMU, so CMU WiFi transport stays disabled): `[ ] Yes / [ ] No`
   - Confirm Active Driving Display (HUD) pop-up screen is present: `[ ] Yes / [ ] No`
   - Record S24 Ultra Bluetooth pairing state with Mazda Connect ("Calls" toggle enabled in Android Bluetooth settings for Mazda): `[ ] Paired+Calls ON / [ ] Paired+Calls OFF / [ ] Not paired`
 - [ ] **Stage USB packages with hash verification:**
@@ -32,7 +32,7 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 ## 1. Installation & Pre-Install Backup Verification
 
 1. Start car in ACC or engine running (do not let battery drop mid-install; keep doors/ignition stable). Wait ~60 seconds until Mazda Connect finishes booting.
-2. Remove all other USB drives and unplug the phone.
+2. Unplug the AAWireless dongle and remove all other USB drives before inserting the install USB.
 3. Insert **USB A (Install)** into a CMU USB port.
 4. Watch for `AA Fix 1.13-phase1` status dialogs:
    - [ ] Firmware guard passed (`59.00.502`).
@@ -52,7 +52,7 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 
 ---
 
-## 2. Preserved-Tweak Regression Check (Before Plugging In Phone)
+## 2. Preserved-Tweak Regression Check (Before Plugging In AAWireless Dongle)
 
 - [ ] **List loop (infinite scroll):** Scroll past the bottom/top of a settings or audio list; verify wrap-around still works.
 - [ ] **Touchscreen while driving:** Verify touchscreen remains unlocked (confirm in AIO Tweaks / safe low-speed check in driveway).
@@ -63,7 +63,7 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 
 ## 3. Symptom 1 — 20-Minute Active Navigation Run
 
-1. Plug the Galaxy S24 Ultra into the CMU USB port with a known-good USB data cable.
+1. Plug the AAWireless (original) dongle into the CMU USB port and let the Samsung Galaxy S24 Ultra connect to it wirelessly (keep this wireless dongle connection active for Sections 3–6).
 2. Confirm Android Auto launches automatically (`launchOnDevice: true`).
 3. Start active turn-by-turn navigation (Google Maps or Waze) to a destination >= 20 minutes away (or drive an active 20-minute route).
 4. **Check:**
@@ -76,24 +76,27 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 
 ## 4. Symptom 2 — Forced AA Kill & Relaunch Without CMU Reboot
 
-1. While Android Auto is active and displaying on screen:
+1. While Android Auto is active and displaying on screen via the AAWireless dongle:
    - **Method A (preferred, via AIO Tweaks app):** Switch to Mazda Connect > Applications > AIO Tweaks > tap **Stop Android Auto** (or kill `headunit` via SSH if available).
-   - **Method B (if testing cable/session drop):** Trigger an AA termination without rebooting Mazda Connect.
-2. Wait **15–20 seconds** (giving `headunit-wrapper` up to two 6-second watchdog cycles + 3-second relaunch stabilization).
-3. Re-enter Android Auto (via Applications > Android Auto, or unplug/replug USB cable) **without restarting Mazda Connect**.
+   - **Method B (if testing session/dongle drop):** Trigger an AA termination without rebooting Mazda Connect.
+2. Wait **15–20 seconds** (giving `headunit-wrapper` up to two 6-second watchdog cycles + 3-second relaunch stabilization, and allowing the AAWireless dongle to detect the `headunit` restart and renegotiate its USB/wireless session).
+3. First attempt to re-enter Android Auto via **Applications > Android Auto** alone (without unplugging the dongle). If the dongle does not renegotiate on its own, unplug and replug the AAWireless dongle — still **without restarting Mazda Connect**.
 4. **Check:**
    - [ ] Mazda Connect UI remains responsive (no permanent black screen / frozen Opera surface).
    - [ ] Android Auto relaunches cleanly **without a CMU reboot**.
-   - [ ] Record recovery time (seconds from kill to AA back on screen): `____ s`
+   - [ ] Recovery method required: `[ ] Applications > Android Auto alone / [ ] Required AAWireless dongle replug`
+   - [ ] Record `headunit` restart time (seconds from kill until `headunit-wrapper` restarts `headunit`): `____ s`
+   - [ ] Record dongle reconnect time (seconds from `headunit` restart / replug until AA UI is back on screen): `____ s`
 
 ---
 
 ## 5. Symptom 3 — Incoming Phone Call Test (and Diagnostics)
 
-1. Confirm and record current Bluetooth state on the S24 Ultra:
-   - Paired to Mazda Connect Bluetooth: `[ ] Yes / [ ] No`
-   - "Calls" enabled for Mazda Bluetooth profile: `[ ] Yes / [ ] No`
-2. While Android Auto is active over USB (navigation or media running), have a second phone call the S24 Ultra.
+1. Confirm and record current wireless dongle session and Bluetooth HFP state on the S24 Ultra:
+   - Active AAWireless dongle session (phone wirelessly connected to dongle): `[ ] Yes / [ ] No`
+   - Paired to Mazda Connect Bluetooth (HFP): `[ ] Yes / [ ] No`
+   - "Calls" (HFP) enabled for Mazda Connect Bluetooth profile: `[ ] Yes / [ ] No`
+2. While Android Auto is active via the AAWireless dongle (navigation or media running, alongside the S24 Ultra-to-Mazda Connect Bluetooth HFP pairing state recorded above), have a second phone call the S24 Ultra.
 3. **Check:**
    - [ ] Incoming call rings audibly.
    - [ ] Call screen is presented (not silently auto-declined).
@@ -109,9 +112,13 @@ Phone: Samsung Galaxy S24 Ultra (USB cable connection).
 
 This timed measurement on stock verified `1.13` establishes the **before** baseline for Phase 2 (`P2-1` ALSA latency + `snd_pcm_drop()` flush).
 
-1. Start playing music inside Android Auto (Spotify, YouTube Music, or local player; note which app: `_______________`).
+> **Note on wireless hop:** The 5-trial baseline below is recorded over the normal AAWireless dongle setup, so it includes both CMU ALSA buffer lag and the phone-to-dongle wireless hop. Complete the optional direct-USB control table afterward so Phase 2 can separate ALSA buffer lag from wireless-hop lag.
+
+1. With the S24 Ultra connected wirelessly through the **AAWireless dongle**, start playing music inside Android Auto (Spotify, YouTube Music, or local player; note which app: `_______________`).
 2. Perform **5 consecutive track skips** using the steering-wheel next-track button (or AA on-screen Next button). Wait 5–10 seconds between skips so playback stabilizes.
 3. Time each skip with a stopwatch or phone video (from button press / track-title change on screen until the **new track's audio** actually starts playing out of the speakers):
+
+### Primary Baseline (AAWireless Dongle — Includes Phone-to-Dongle Wireless Hop)
 
 | Trial | Source Action (Wheel / Screen) | Measured Audio Delay (seconds) | Notes |
 |---|---|---|---|
@@ -120,7 +127,20 @@ This timed measurement on stock verified `1.13` establishes the **before** basel
 | 3 | | `____._ s` | |
 | 4 | | `____._ s` | |
 | 5 | | `____._ s` | |
-| **Median / Avg** | | **`____._ s`** | Stock verified `1.13` baseline |
+| **Median / Avg** | | **`____._ s`** | Stock verified `1.13` baseline (AAWireless) |
+
+### Optional Direct-USB Wired Control (Separates ALSA Buffer Lag from Wireless-Hop Lag)
+
+4. *(Optional)* Unplug the AAWireless dongle, connect the S24 Ultra directly to the CMU USB port with a known-good USB data cable, play the same music app, and time **3–5 consecutive track skips** under the same procedure:
+
+| Control Trial | Source Action (Wheel / Screen) | Measured Audio Delay (seconds) | Notes |
+|---|---|---|---|
+| 1 | | `____._ s` | |
+| 2 | | `____._ s` | |
+| 3 | | `____._ s` | |
+| 4 *(opt)* | | `____._ s` | |
+| 5 *(opt)* | | `____._ s` | |
+| **Median / Avg** | | **`____._ s`** | Stock verified `1.13` wired control |
 
 ---
 
