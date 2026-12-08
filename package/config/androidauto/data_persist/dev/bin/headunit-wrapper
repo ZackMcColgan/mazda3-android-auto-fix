@@ -1,0 +1,326 @@
+#!/bin/sh
+# Redesigned Android Auto headunit watchdog wrapper (USB-only mode)
+# Derived from Trevelopment/MZD-AIO (GPL-3.0) and Architecture 001 Section B.3.
+# Strict POSIX /bin/sh (BusyBox ash-safe).
+#
+# Set DEBUG=0 after driveway tests pass to disable /tmp/mnt/data/headunit.log.
+
+DEBUG=1
+LOG_MAX_BYTES=5242880
+WATCHDOG_INTERVAL=6
+RESTART_WINDOW_SEC=60
+RESTART_MAX_COUNT=5
+BACKOFF_SLEEP_SEC=30
+PROBE_FAIL_LIMIT=2
+
+LOCKDIR="/tmp/root/headunit-wrapper.lock"
+RESTART_LOG="/tmp/root/headunit-restarts"
+TMP_CONFIG="/tmp/root/headunit.json"
+STATUS_FILE="/tmp/root/headunit.status"
+WIFI_STATUS_FILE="/tmp/root/headunit-wireless.status"
+
+SCRIPT=$(readlink -f "$0" 2>/dev/null || printf '%s\n' "$0")
+SCRIPTPATH=$(dirname -- "${SCRIPT}")
+CHILD_PID=""
+HTTP_PROBE="none"
+PROBE_FAILS=0
+LOOP_TICKS=0
+
+export LD_LIBRARY_PATH="/data_persist/dev/lib:${SCRIPTPATH}/headunit_libs:/jci/lib:/jci/opera/3rdpartylibs/freetype:/usr/lib/imx-mm/audio-codec:/usr/lib/imx-mm/video-codec:/usr/lib/imx-mm/parser:"
+export GST_PLUGIN_PATH="${SCRIPTPATH}/headunit_libs:/usr/lib/gstreamer-0.10:"
+
+if [ "${DEBUG}" -ne 0 ]; then
+  if [ -d /tmp/mnt/data ]; then
+    LOGPATH="/tmp/mnt/data/headunit.log"
+  else
+    LOGPATH="/data/headunit.log"
+  fi
+else
+  LOGPATH="/dev/null"
+fi
+
+log_msg() {
+  if [ "${DEBUG}" -ne 0 ]; then
+    _ts=$(date +'%Y-%m-%d %H:%M:%S' 2>/dev/null || printf 'no-date')
+    printf '[headunit-wrapper %s] %s\n' "${_ts}" "$*" >> "${LOGPATH}" 2>/dev/null
+  fi
+}
+
+rotate_log_if_needed() {
+  [ "${DEBUG}" -ne 0 ] || return 0
+  [ -f "${LOGPATH}" ] || return 0
+  _size=$(wc -c < "${LOGPATH}" 2>/dev/null | tr -dc '0-9')
+  [ -n "${_size}" ] || _size=0
+  if [ "${_size}" -ge "${LOG_MAX_BYTES}" ]; then
+    cp "${LOGPATH}" "${LOGPATH}.prev" 2>/dev/null || true
+    : > "${LOGPATH}" 2>/dev/null || true
+    log_msg "Rotated log (previous size: ${_size} bytes, cap: ${LOG_MAX_BYTES} bytes)"
+  fi
+}
+
+cleanup_lock() {
+  if [ -f "${LOCKDIR}/pid" ]; then
+    _lock_pid=$(cat "${LOCKDIR}/pid" 2>/dev/null || printf '')
+    if [ "${_lock_pid}" = "$$" ]; then
+      rm -rf "${LOCKDIR}" 2>/dev/null || true
+    fi
+  fi
+}
+
+acquire_lock() {
+  mkdir -p /tmp/root 2>/dev/null || true
+  if mkdir "${LOCKDIR}" 2>/dev/null; then
+    printf '%s\n' "$$" > "${LOCKDIR}/pid"
+    return 0
+  fi
+
+  _old_pid=""
+  if [ -f "${LOCKDIR}/pid" ]; then
+    _old_pid=$(tr -dc '0-9' < "${LOCKDIR}/pid" 2>/dev/null || printf '')
+  fi
+
+  if [ -n "${_old_pid}" ] && kill -0 "${_old_pid}" 2>/dev/null; then
+    if [ ! -r "/proc/${_old_pid}/cmdline" ] || \
+       tr '\0' ' ' < "/proc/${_old_pid}/cmdline" 2>/dev/null | grep -Fq "headunit-wrapper"; then
+      log_msg "Another headunit-wrapper instance (PID ${_old_pid}) is already running; exiting"
+      exit 0
+    fi
+  fi
+
+  log_msg "Reclaiming stale lock directory (previous PID: ${_old_pid:-none})"
+  rm -rf "${LOCKDIR}" 2>/dev/null || true
+  if ! mkdir "${LOCKDIR}" 2>/dev/null; then
+    log_msg "Lock race lost while reclaiming ${LOCKDIR}; exiting"
+    exit 0
+  fi
+  printf '%s\n' "$$" > "${LOCKDIR}/pid"
+}
+
+sync_config() {
+  mkdir -p /tmp/root 2>/dev/null || true
+  if [ -f "${SCRIPTPATH}/headunit.json" ]; then
+    cp "${SCRIPTPATH}/headunit.json" "${TMP_CONFIG}" 2>/dev/null || true
+    sed -i 's/"wifiTransport": *true/"wifiTransport": false/g' "${TMP_CONFIG}" 2>/dev/null || true
+  fi
+  rm -f "${STATUS_FILE}" "${WIFI_STATUS_FILE}" 2>/dev/null || true
+}
+
+find_headunit_pids() {
+  (ps ax 2>/dev/null || ps) | awk '
+    /bin\/headunit/ && !/headunit-wrapper/ && !/awk/ && !/grep/ {
+      if ($1 ~ /^[0-9]+$/) print $1
+    }
+  '
+}
+
+is_pid_zombie() {
+  _zpid="$1"
+  [ -r "/proc/${_zpid}/stat" ] || return 1
+  _state=$(sed 's/^.*) //' "/proc/${_zpid}/stat" 2>/dev/null | awk '{print $1}')
+  [ "${_state}" = "Z" ] || [ "${_state}" = "X" ]
+}
+
+detect_http_probe() {
+  if command -v curl >/dev/null 2>&1; then
+    HTTP_PROBE="curl"
+    log_msg "Port-9999 health probe enabled via curl"
+  elif command -v wget >/dev/null 2>&1 && wget --help 2>&1 | grep -Fq -- '-T'; then
+    HTTP_PROBE="wget"
+    log_msg "Port-9999 health probe enabled via wget -T"
+  else
+    HTTP_PROBE="none"
+    log_msg "No timeout-capable HTTP client (curl or wget -T) found; skipping port-9999 health probe"
+  fi
+}
+
+probe_port_9999() {
+  case "${HTTP_PROBE}" in
+    curl)
+      curl -sf --connect-timeout 2 --max-time 2 http://127.0.0.1:9999/status >/dev/null 2>&1
+      return $?
+      ;;
+    wget)
+      wget -q -T 2 -O /dev/null http://127.0.0.1:9999/status >/dev/null 2>&1
+      return $?
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+}
+
+stop_headunit() {
+  log_msg "Stopping headunit gracefully (SIGTERM)"
+  if [ -n "${CHILD_PID}" ]; then
+    kill -TERM "${CHILD_PID}" 2>/dev/null || true
+  fi
+  killall -q -TERM headunit 2>/dev/null || true
+
+  _waited=0
+  while [ "${_waited}" -lt 2 ]; do
+    _alive=""
+    for _p in $(find_headunit_pids); do
+      if ! is_pid_zombie "${_p}"; then
+        _alive="${_p}"
+        break
+      fi
+    done
+    [ -n "${_alive}" ] || break
+    sleep 1
+    _waited=$((_waited + 1))
+  done
+
+  _still=""
+  for _p in $(find_headunit_pids); do
+    if ! is_pid_zombie "${_p}"; then
+      _still="${_p}"
+      break
+    fi
+  done
+
+  if [ -n "${_still}" ]; then
+    log_msg "headunit did not exit after SIGTERM grace period; sending SIGKILL"
+    if [ -n "${CHILD_PID}" ]; then
+      kill -9 "${CHILD_PID}" 2>/dev/null || true
+    fi
+    killall -q -9 headunit 2>/dev/null || true
+    sleep 1
+  fi
+
+  if [ -n "${CHILD_PID}" ]; then
+    wait "${CHILD_PID}" 2>/dev/null || true
+    CHILD_PID=""
+  fi
+
+  rm -f "${STATUS_FILE}" "${WIFI_STATUS_FILE}" 2>/dev/null || true
+}
+
+record_and_check_backoff() {
+  _now=$(date +%s 2>/dev/null || printf '0')
+  case "${_now}" in
+    ''|*[!0-9]*)
+      _now=0
+      ;;
+  esac
+  [ "${_now}" -gt 0 ] || return 0
+
+  _tmp_restarts="${RESTART_LOG}.tmp.$$"
+  : > "${_tmp_restarts}" 2>/dev/null || return 0
+  if [ -f "${RESTART_LOG}" ]; then
+    while IFS= read -r _ts; do
+      case "${_ts}" in
+        ''|*[!0-9]*)
+          continue
+          ;;
+      esac
+      _age=$((_now - _ts))
+      if [ "${_age}" -ge 0 ] && [ "${_age}" -le "${RESTART_WINDOW_SEC}" ]; then
+        printf '%s\n' "${_ts}" >> "${_tmp_restarts}"
+      fi
+    done < "${RESTART_LOG}"
+  fi
+  printf '%s\n' "${_now}" >> "${_tmp_restarts}"
+  mv "${_tmp_restarts}" "${RESTART_LOG}" 2>/dev/null || true
+
+  _recent=$(wc -l < "${RESTART_LOG}" 2>/dev/null | tr -dc '0-9')
+  [ -n "${_recent}" ] || _recent=0
+  if [ "${_recent}" -ge "${RESTART_MAX_COUNT}" ]; then
+    log_msg "Crash-loop detected (${_recent} restarts in ${RESTART_WINDOW_SEC}s); cooling down ${BACKOFF_SLEEP_SEC}s"
+    sleep "${BACKOFF_SLEEP_SEC}"
+  fi
+}
+
+start_headunit() {
+  rotate_log_if_needed
+  record_and_check_backoff
+  sync_config
+  sync
+  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+
+  log_msg "Launching ${SCRIPTPATH}/headunit (USB mode)"
+  taskset 0xFFFFFFFF ionice -c 1 -n 0 nice -n -20 "${SCRIPTPATH}/headunit" >> "${LOGPATH}" 2>&1 &
+  CHILD_PID=$!
+  PROBE_FAILS=0
+  sleep 3
+}
+
+on_signal() {
+  log_msg "Received termination signal; shutting down"
+  stop_headunit
+  cleanup_lock
+  exit 0
+}
+
+acquire_lock
+trap 'cleanup_lock' EXIT
+trap 'on_signal' INT TERM
+
+rotate_log_if_needed
+sleep 10
+hwclock --hctosys 2>/dev/null || true
+log_msg "========================================"
+log_msg "START HEADUNIT WRAPPER (PID $$, DEBUG=${DEBUG})"
+
+# Prevent conflicts with official Mazda AA/CarPlay daemons if present
+killall -q -9 aap_service carplayd L_jciCARPLAY L_jciAAPA 2>/dev/null || true
+
+sync_config
+detect_http_probe
+
+while true; do
+  LOOP_TICKS=$((LOOP_TICKS + 1))
+  if [ $((LOOP_TICKS % 50)) -eq 0 ]; then
+    rotate_log_if_needed
+  fi
+
+  # Reap exited child if it became a zombie
+  if [ -n "${CHILD_PID}" ] && is_pid_zombie "${CHILD_PID}"; then
+    log_msg "Detected zombie headunit child PID ${CHILD_PID}; reaping and restarting"
+    wait "${CHILD_PID}" 2>/dev/null || true
+    CHILD_PID=""
+    stop_headunit
+    start_headunit
+    sleep "${WATCHDOG_INTERVAL}"
+    continue
+  fi
+
+  _pids=$(find_headunit_pids)
+  _need_restart=0
+  _reason=""
+
+  if [ -z "${_pids}" ]; then
+    _need_restart=1
+    _reason="not running"
+  else
+    for _p in ${_pids}; do
+      if is_pid_zombie "${_p}"; then
+        _need_restart=1
+        _reason="zombie PID ${_p}"
+        break
+      fi
+    done
+  fi
+
+  if [ "${_need_restart}" -eq 1 ]; then
+    log_msg "headunit unhealthy (${_reason}); restarting"
+    stop_headunit
+    start_headunit
+  else
+    if probe_port_9999; then
+      if [ "${PROBE_FAILS}" -gt 0 ]; then
+        log_msg "Port-9999 probe recovered after ${PROBE_FAILS} failure(s)"
+      fi
+      PROBE_FAILS=0
+    else
+      PROBE_FAILS=$((PROBE_FAILS + 1))
+      log_msg "Port-9999 probe failed (${PROBE_FAILS}/${PROBE_FAIL_LIMIT})"
+      if [ "${PROBE_FAILS}" -ge "${PROBE_FAIL_LIMIT}" ]; then
+        log_msg "headunit appears wedged on port 9999; forcing teardown and relaunch"
+        stop_headunit
+        start_headunit
+      fi
+    fi
+  fi
+
+  sleep "${WATCHDOG_INTERVAL}"
+done
