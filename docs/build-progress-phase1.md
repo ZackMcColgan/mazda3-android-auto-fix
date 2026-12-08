@@ -1,0 +1,25 @@
+# Phase 1 Build Progress (`feature/brief-002-phase1-package`)
+
+Tracking execution of Brief 002 Phase 1 = Architecture 001 Section C, Steps 0–6, in strict order.
+
+- **Branch:** `feature/brief-002-phase1-package` (branched from `main` @ `b2b1958`)
+- **Status:** IN PROGRESS
+- **Environment notes:** Windows host; Git Bash `sh` (`C:\Program Files\Git\bin\sh.exe`) available for `sh -n` and `--posix -n`; `python` (Python 3.13) available for `json.tool`, SHA256 hashing, and LF verification; `shellcheck` is not installed locally on this host (recorded per assignment rule "shellcheck -s sh clean where shellcheck is available"; manual POSIX/shellcheck audit applied to every script).
+
+## Assumptions Logged
+
+1. `Trevelopment/MZD-AIO` commit `409c724` resolves to full SHA `409c724ed860497b2a34f9367cb4a019287846ea`; all pinned library, trigger, and `_androidauto` GUI file SHA256s were computed directly from git blobs at that commit.
+2. `_androidauto` Opera GUI files (including `aa.png` and `jquery.min.js`) will be staged via `scripts/stage-usb.sh` with pinned SHA256s (Option 2 in Architecture 001 §C Step 2) so zero third-party assets or binaries are committed to git.
+3. Firmware guard accepts `59.00.502` with optional CMU patch/flavor suffixes (e.g. `59.00.502`, `59.00.502A`, `59.00.502A-NA`, matching `/jci/version.ini` on `MAZ_CMU-150_59.00.502A` / `cmu150_NA`) and aborts on any other version.
+
+## Step Log
+
+| Step | Name | Status | Commits | Validation |
+|---|---|---|---|---|
+| Step 0 | `docs/inventory-001.md` | DONE | `f8cafa0` | Independently verified all 15 upstream blob SHA256s against `Trevelopment/MZD-AIO@409c724ed860497b2a34f9367cb4a019287846ea`; matches Architecture 001 §A. |
+| Step 1 | `package/MANIFEST.md`, `scripts/stage-usb.sh`, `.gitignore` | PENDING | — | — |
+| Step 2 | `package/` source files | PENDING | — | — |
+| Step 3 | `package-uninstall/` | PENDING | — | — |
+| Step 4 | `package-swapfile/` | PENDING | — | — |
+| Step 5 | `docs/test-checklist.md` | PENDING | — | — |
+| Step 6 | Static validation & `AUDIT-PENDING` | PENDING | — | — |
