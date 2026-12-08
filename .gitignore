@@ -1,0 +1,7 @@
+# Staged USB packages and downloaded third-party binaries (never committed)
+dist/
+*.up
+*.so
+*.so.*
+swapfile
+swapfile.zip
