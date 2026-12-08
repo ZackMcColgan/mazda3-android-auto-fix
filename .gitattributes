@@ -1,0 +1,6 @@
+# Enforce Unix LF line endings on CMU scripts, configs, and JSON
+*.sh text eol=lf
+headunit-wrapper text eol=lf
+dataRetrieval_config.txt text eol=lf
+*.json text eol=lf
+*.md text eol=lf
