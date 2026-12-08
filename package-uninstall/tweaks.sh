@@ -258,7 +258,9 @@ else
 fi
 
 cp -p "${STAGE_WIFI}" "${BACKUP_DIR}/stage_wifi_after.sh" 2>/dev/null || true
-[ -f "${ADDITIONAL_APPS_JSON}" ] && cp -p "${ADDITIONAL_APPS_JSON}" "${BACKUP_DIR}/additionalApps_after.json" 2>/dev/null || true
+if [ -f "${ADDITIONAL_APPS_JSON}" ]; then
+  cp -p "${ADDITIONAL_APPS_JSON}" "${BACKUP_DIR}/additionalApps_after.json" 2>/dev/null || true
+fi
 
 # --- 7. Sync and reboot cleanly ---
 sync
